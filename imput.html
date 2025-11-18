@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chat Typing Box — Demo</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1320;--muted:#94a3b8;--accent:#06b6d4;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,Ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#08101a 0%, #071021 100%);color:#e6eef8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+
+    /* Chat card */
+    .chat-card{width:760px;max-width:96vw;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));border-radius:12px;box-shadow:0 6px 24px rgba(2,6,23,0.6);overflow:hidden;display:grid;grid-template-rows:auto 1fr auto}
+
+    /* Header */
+    .chat-header{padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.03);display:flex;align-items:center;gap:12px}
+    .avatar{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .title{font-size:15px}
+    .subtitle{font-size:12px;color:var(--muted)}
+
+    /* Messages */
+    .messages{padding:18px;overflow:auto;background-image:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);display:flex;flex-direction:column;gap:12px}
+    .msg{max-width:72%;padding:10px 12px;border-radius:10px;line-height:1.3}
+    .msg.me{align-self:flex-end;background:linear-gradient(90deg,#06b6d4 0%, #06b6d4aa 100%);color:#04212a;border-bottom-right-radius:4px}
+    .msg.them{align-self:flex-start;background:var(--glass);color:var(--muted);border-bottom-left-radius:4px}
+    .meta{font-size:11px;color:var(--muted);margin-top:6px}
+
+    /* Typing indicator */
+    .typing-indicator{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);padding:0 18px 12px}
+    .dots{display:inline-flex;gap:4px}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:0.2;transform:translateY(0);animation:dot 1s infinite}
+    .dot:nth-child(1){animation-delay:0s}
+    .dot:nth-child(2){animation-delay:0.12s}
+    .dot:nth-child(3){animation-delay:0.24s}
+    @keyframes dot{0%{opacity:0.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-6px)}100%{opacity:0.2;transform:translateY(0)}}
+
+    /* Input area */
+    .input-area{padding:12px 14px;border-top:1px solid rgba(255,255,255,0.03);display:flex;gap:10px;align-items:flex-end}
+    .controls{display:flex;gap:8px;align-items:center}
+    .icon-btn{width:40px;height:40px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.03);display:grid;place-items:center;cursor:pointer}
+
+    textarea{min-height:44px;max-height:160px;resize:none;overflow:auto;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;font-size:14px;outline:none;width:100%}
+    .send-btn{background:linear-gradient(90deg,var(--accent),#7c3aed);border:none;color:#04212a;padding:10px 16px;border-radius:10px;cursor:pointer;font-weight:700}
+
+    /* small help line */
+    .hint{font-size:12px;color:var(--muted);padding:8px 18px 10px}
+
+    /* responsive */
+    @media (max-width:420px){.chat-card{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="chat-card" role="application" aria-label="Chat demo">
+    <header class="chat-header">
+      <div class="avatar">AI</div>
+      <div>
+        <div class="title">Assistant — Typing Box Demo</div>
+        <div class="subtitle">Press Enter to send, Shift+Enter for newline</div>
+      </div>
+    </header>
+
+    <section class="messages" id="messages" aria-live="polite">
+      <div class="msg them">
+        Hi! This is a demo. Try typing below — press Enter to send.
+        <div class="meta">Assistant • just now</div>
+      </div>
+    </section>
+
+    <div class="typing-indicator" id="typingIndicator" style="display:none">
+      <div class="avatar" style="width:32px;height:32px;font-size:12px">AI</div>
+      <div>
+        <div style="font-weight:600">Assistant is typing</div>
+        <div class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="controls" style="width:52px;flex-shrink:0">
+        <button class="icon-btn" id="attachBtn" title="Attach (no-op)">📎</button>
+        <button class="icon-btn" id="emojiBtn" title="Emoji">😊</button>
+      </div>
+
+      <div style="flex:1;display:flex;flex-direction:column">
+        <textarea id="composer" placeholder="Type a message..." aria-label="Message input"></textarea>
+        <div class="hint">Enter to send • Shift+Enter for newline • Ctrl+K to focus</div>
+      </div>
+
+      <div style="width:120px;display:flex;align-items:center;justify-content:flex-end;gap:10px">
+        <button class="send-btn" id="sendBtn">Send</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Elements
+    const composer = document.getElementById('composer');
+    const sendBtn = document.getElementById('sendBtn');
+    const messages = document.getElementById('messages');
+    const typingIndicator = document.getElementById('typingIndicator');
+    const emojiBtn = document.getElementById('emojiBtn');
+
+    // Auto-resize textarea (simple, performant)
+    function autosize(el){el.style.height='auto';el.style.height = (el.scrollHeight) + 'px';}
+    composer.addEventListener('input', () => autosize(composer));
+    window.addEventListener('load', () => autosize(composer));
+
+    // Send message
+    function appendMessage(text, who='me'){
+      const el = document.createElement('div');
+      el.className = 'msg ' + (who === 'me' ? 'me' : 'them');
+      el.innerHTML = text + `<div class="meta">${who === 'me' ? 'You' : 'Assistant'} • just now</div>`;
+      messages.appendChild(el);
+      messages.scrollTop = messages.scrollHeight - messages.clientHeight;
+    }
+
+    function simulateAssistantReply(userText){
+      // show typing indicator
+      typingIndicator.style.display = 'flex';
+      // fake delay depending on message length
+      const delay = Math.min(1200 + userText.length * 25, 2200);
+      setTimeout(() => {
+        typingIndicator.style.display = 'none';
+        appendMessage('Echo: ' + escapeHtml(userText), 'them');
+      }, delay);
+    }
+
+    function escapeHtml(str){
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function send(){
+      const text = composer.value.trim();
+      if(!text) return;
+      appendMessage(escapeHtml(text), 'me');
+      composer.value = '';
+      autosize(composer);
+      simulateAssistantReply(text);
+    }
+
+    // Keyboard shortcuts: Enter to send, Shift+Enter newline
+    composer.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+      // Ctrl/Cmd+K to focus composer
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){
+        e.preventDefault();
+        composer.focus();
+      }
+    });
+
+    sendBtn.addEventListener('click', send);
+
+    // Emoji picker (very tiny toy example)
+    const emojiList = ['😀','😄','😅','😉','😍','🤔','👍','🎉','💡'];
+    let emojiPickerOpen = false;
+    emojiBtn.addEventListener('click', () => {
+      if (emojiPickerOpen){ closePicker(); return; }
+      openPicker();
+    });
+
+    function openPicker(){
+      emojiPickerOpen = true;
+      const box = document.createElement('div');
+      box.id = 'emojiBox';
+      box.style.position = 'absolute';
+      const rect = emojiBtn.getBoundingClientRect();
+      box.style.left = rect.left + 'px';
+      box.style.top = (rect.top - 160) + 'px';
+      box.style.background = 'rgba(8,12,18,0.95)';
+      box.style.border = '1px solid rgba(255,255,255,0.04)';
+      box.style.padding = '8px';
+      box.style.borderRadius = '8px';
+      box.style.display = 'grid';
+      box.style.gridTemplateColumns = 'repeat(5, 1fr)';
+      box.style.gap = '6px';
+      box.style.zIndex = 9999;
+      emojiList.forEach(e=>{
+        const b = document.createElement('button');
+        b.textContent = e;
+        b.style.fontSize='18px';
+        b.style.padding='6px';
+        b.style.border='none';
+        b.style.background='transparent';
+        b.style.cursor='pointer';
+        b.addEventListener('click', ()=>{ composer.value += e; autosize(composer); composer.focus(); closePicker(); });
+        box.appendChild(b);
+      });
+      document.body.appendChild(box);
+      // close on outside click
+      setTimeout(()=>window.addEventListener('click', outsideClick));
+    }
+    function closePicker(){
+      emojiPickerOpen = false;
+      const p = document.getElementById('emojiBox');
+      if(p) p.remove();
+      window.removeEventListener('click', outsideClick);
+    }
+    function outsideClick(e){ if(!document.getElementById('emojiBox')) return; if(!document.getElementById('emojiBox').contains(e.target) && e.target !== emojiBtn) closePicker(); }
+
+    // Accessibility: focus composer on load
+    window.addEventListener('load', ()=> composer.focus());
+
+    // Small demo initial messages
+    setTimeout(()=>{
+      appendMessage('Welcome! This textarea auto-resizes and supports Enter → send.', 'them');
+    },600);
+  </script>
+</body>
+</html>
